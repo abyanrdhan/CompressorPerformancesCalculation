@@ -1,0 +1,1326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Centrifugal Compressor Performance Analysis</title>
+    <!-- Load Tailwind CSS for minimalist and responsive design -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Chart.js for interactive charts -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+    <!-- Load math.js for linear algebra/regression functions -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/10.0.0/math.min.js"></script>
+    
+    <style>
+        /* Base styles */
+        .toggle-btn {
+            cursor: pointer;
+            user-select: none;
+            transition: color 0.2s;
+        }
+        .toggle-btn:hover {
+            color: #1e40af;
+        }
+        
+        /* Styles for table responsiveness */
+        .table-wrapper {
+            overflow-x: auto;
+        }
+        
+        /* Styles for inputs/buttons for aesthetics */
+        input[type="number"], input[type="text"], select {
+            border-radius: 0.375rem; /* rounded-md */
+            padding: 0.5rem 1rem;
+            border: 1px solid #d1d5db;
+        }
+        
+        /* Styles for editable table (performance data) */
+        .editable-table {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+        }
+        .editable-table th, .editable-table td {
+            border: 1px solid #e5e7eb;
+            padding: 4px 6px;
+            text-align: center;
+            font-size: 0.875rem;
+            height: 30px; 
+        }
+        .editable-table td {
+            cursor: pointer;
+            outline: none;
+            transition: background-color 0.1s;
+        }
+        .editable-table td:focus {
+            background-color: #e0f2fe; /* Light blue on focus */
+        }
+        .editable-table thead th {
+            background-color: #f3f4f6;
+            font-weight: 600;
+        }
+        /* Styles for inputs/buttons for aesthetics */
+        input[type="number"], input[type="text"], select {
+            border-radius: 0.375rem; /* rounded-md */
+            padding: 0.5rem 1rem;
+            border: 1px solid #d1d5db;
+        }
+
+        .primary-btn {
+            background-color: #3b82f6; /* Blue */
+            color: white;
+            transition: background-color 0.2s;
+        }
+        .primary-btn:hover {
+            background-color: #2563eb;
+        }
+        
+        /* Styles for formula text */
+        .formula-text {
+            display: block;
+            margin: 8px 0;
+            font-family: monospace;
+            font-size: 1.1rem;
+            background-color: #f0f4ff; /* Light background color */
+            padding: 8px;
+            border-radius: 4px;
+            overflow-x: auto;
+        }
+
+        /* Styling for condensed results table */
+        .result-key {
+            font-weight: 600; /* semi-bold */
+            color: #1f2937; /* gray-800 */
+        }
+        .result-value {
+            text-align: right;
+            font-family: monospace;
+            color: #3b82f6; /* blue-600 */
+        }
+
+        /* New styles for Symbol Description Table */
+        .symbol-table th {
+            @apply bg-blue-100 text-blue-800 border-b border-blue-300;
+        }
+        .symbol-table td {
+            @apply border-b border-gray-200 py-2 px-3 text-sm;
+        }
+        .symbol-table tbody tr:hover {
+            @apply bg-blue-50;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans p-4 md:p-8">
+
+    <div class="max-w-7xl mx-auto bg-white shadow-xl rounded-xl p-6 md:p-10">
+        <h1 class="text-3xl font-extrabold text-gray-800 mb-6 border-b pb-2">Centrifugal Compressor Performance Analysis</h1>
+        
+        <div id="error-message" class="hidden bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4" role="alert">
+            <strong class="font-bold">Error!</strong>
+            <span id="error-text" class="block sm:inline"></span>
+        </div>
+
+        <!-- Section: Gas Composition and Suction Conditions -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+            
+            <!-- Column 1: Gas Composition Input -->
+            <div class="lg:col-span-1 border border-gray-200 p-4 rounded-lg bg-gray-50 shadow-inner">
+                <h2 class="text-xl font-semibold mb-4 text-gray-700 font-bold">Gas Composition (Mol %)</h2>
+                <div id="gas-composition-inputs" class="space-y-2">
+                    <!-- Gas composition inputs will be generated here by JS -->
+                </div>
+                <div class="mt-4 pt-2 border-t border-gray-200">
+                    <p class="font-bold text-sm text-gray-600">Total Mol Fraction: <span id="mol-sum" class="text-red-500">0.00 %</span></p>
+                </div>
+            </div>
+
+            <!-- Column 2: Suction Conditions Input & Z -->
+            <div class="lg:col-span-1 border border-gray-200 p-4 rounded-lg bg-gray-50 shadow-inner">
+                <h2 class="text-xl font-semibold mb-4 text-gray-700 font-bold">Suction Conditions & Z</h2>
+                <div class="space-y-4">
+                    <!-- Checkbox for Z Prediction -->
+                    <div class="flex items-center space-x-2 pb-2 border-b">
+                        <input type="checkbox" id="predict_z_checkbox" onchange="toggleZInput()" class="rounded text-blue-600 focus:ring-blue-500">
+                        <label for="predict_z_checkbox" class="text-sm font-medium text-gray-700">Use Predicted Z-Factor (from gas properties)</label>
+                    </div>
+                    
+                    <div>
+                        <label for="z_factor" class="block text-sm font-medium text-gray-700">Compressibility Factor (Z):</label>
+                        <input type="number" id="z_factor" value="0.85" step="0.001" class="mt-1 w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500" required>
+                    </div>
+                    <div>
+                        <label for="ts_suction" class="block text-sm font-medium text-gray-700">Suction Temperature (Ts, F):</label>
+                        <input type="number" id="ts_suction" value="80" class="mt-1 w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500" required>
+                    </div>
+                    <div>
+                        <label for="ps_suction" class="block text-sm font-medium text-gray-700">Suction Pressure (Ps, psia):</label>
+                        <input type="number" id="ps_suction" value="100" class="mt-1 w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500" required>
+                    </div>
+                    <div>
+                        <label for="flow_mmscfd" class="block text-sm font-medium text-gray-700">Operating Flowrate (MMscfd):</label>
+                        <input type="number" id="flow_mmscfd" value="50" class="mt-1 w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500" required>
+                    </div>
+                    <div>
+                        <label for="rpm_count" class="block text-sm font-medium text-gray-700">Number of RPMs (Min 4, Max 10):</label>
+                        <input type="number" id="rpm_count" value="4" min="4" max="10" oninput="generateRpmInputs()" class="mt-1 w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500" required>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Section: RPM Performance Data Input -->
+        <h2 class="text-2xl font-bold text-gray-800 mb-4 border-b pb-2">Compressor Performance Data (per RPM)</h2>
+        <div id="rpm-data-container" class="space-y-8 mb-8">
+            <!-- RPM data will be generated here -->
+        </div>
+        
+        <!-- Section: RPM Selection and Calculation (Moved here) -->
+        <div class="lg:col-span-1 border border-gray-200 p-4 rounded-lg bg-gray-50 shadow-inner mb-8">
+            <h2 class="text-xl font-semibold mb-4 text-gray-700 font-bold">Operating RPM Selection & Calculation</h2>
+            <div class="space-y-4">
+                <div>
+                    <label for="selected_rpm" class="block text-sm font-medium text-gray-700">Select RPM for Calculation:</label>
+                    <select id="selected_rpm" class="mt-1 w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500" required>
+                        <!-- RPM options will be populated by JS -->
+                    </select>
+                </div>
+                <button onclick="calculateCompressorPerformance()" class="primary-btn w-full py-2 text-lg font-bold">
+                    CALCULATE ANALYSIS
+                </button>
+            </div>
+        </div>
+
+        <!-- Section: Calculation Information (Formulas) -->
+        <div class="mb-8">
+            <h3 class="text-xl font-semibold mb-2 text-gray-700 border-b pb-1 toggle-btn" onclick="toggleFormulas()">
+                Show Polytropic Thermodynamic Equations <span id="formula-toggle-icon">+</span>
+            </h3>
+            <div id="calculation-formulas" class="hidden p-4 bg-blue-50 border border-blue-200 rounded-lg text-sm text-gray-700">
+                <h4 class="font-bold mb-2">Mixture Gas Property Equations:</h4>
+                <p><strong>Mixture Molecular Weight (MW_mix):</strong></p>
+                <code class="formula-text">MW_mix = Sum (y_i * MW_i)</code>
+                
+                <p class="mt-4"><strong>Mixture Specific Heat Ratio (k):</strong></p>
+                <code class="formula-text">k = Cp_mix / Cv_mix = (Sum (y_i * Cp_i)) / (Sum (y_i * Cv_i))</code>
+                
+                <p class="mt-4"><strong>Suction Density (rho_s) [lbm/ft³]:</p>
+                <code class="formula-text">rho_s = (P_s * MW_mix) / (Z * R_universal * Ts_R)</code>
+                
+                <h4 class="font-bold mt-6 mb-2 border-t pt-2">Compressor Performance Calculation Equations:</h4>
+                <p><strong>Actual Flowrate (Q_act) [ACFM]:</strong></p>
+                <code class="formula-text">Q_act = Q_std * (P_std / P_s) * (Ts_R / T_std) * Z</code>
+                
+                <p class="mt-4"><strong>Polytropic Exponent Ratio (n-1)/n:</strong></p>
+                <code class="formula-text">Ratio(n-1)/n = (k-1) / (k * eta_poly)</code>
+
+                <p class="mt-4"><strong>Discharge Pressure (P_d) [psia]:</strong></p>
+                <code class="formula-text">P_d = P_s * [1 + (H * Ratio(n-1)/n) / (Z * R_mix * Ts_R)] ^ (1 / Ratio(n-1)/n)</code>
+
+                <p class="mt-4"><strong>Discharge Temperature (T_d) [F]:</strong></p>
+                <code class="formula-text">T_d = [Ts_R * (P_d / P_s)^(Ratio(n-1)/n)] - 460</code>
+                
+                <p class="mt-4"><strong>Power [hp]:</strong></p>
+                <code class="formula-text">Power = (m_dot * H) / (33000 * eta_poly)</code>
+                
+                <h4 class="font-bold mt-6 mb-2 border-t pt-2">Symbol Descriptions:</h4>
+                <div class="table-wrapper">
+                    <table class="min-w-full symbol-table rounded-lg overflow-hidden">
+                        <thead class="bg-blue-100">
+                            <tr>
+                                <th class="py-3 px-3 text-left text-xs font-semibold uppercase tracking-wider">Symbol</th>
+                                <th class="py-3 px-3 text-left text-xs font-semibold uppercase tracking-wider">Description</th>
+                                <th class="py-3 px-3 text-left text-xs font-semibold uppercase tracking-wider">Unit</th>
+                            </tr>
+                        </thead>
+                        <tbody class="bg-white divide-y divide-gray-200">
+                            <tr><td>MW_mix</td><td>Mixture Molecular Weight</td><td>lbm/lbmol</td></tr>
+                            <tr><td>y_i</td><td>Mole Fraction of component i</td><td>-</td></tr>
+                            <tr><td>MW_i</td><td>Molecular Weight of component i</td><td>lbm/lbmol</td></tr>
+                            <tr><td>k</td><td>Mixture Specific Heat Ratio (Cp/Cv)</td><td>-</td></tr>
+                            <tr><td>Cp_mix, Cv_mix</td><td>Mixture Specific Heat (Constant P/V)</td><td>BTU/lbmol-R</td></tr>
+                            <tr><td>rho_s</td><td>Suction Density</td><td>lbm/ft³</td></tr>
+                            <tr><td>P_s</td><td>Suction Pressure</td><td>psia</td></tr>
+                            <tr><td>P_std</td><td>Standard Pressure (14.7)</td><td>psia</td></tr>
+                            <tr><td>T_s</td><td>Suction Temperature (input)</td><td>F</td></tr>
+                            <tr><td>Ts_R</td><td>Suction Temperature in Rankine (T_s + 460)</td><td>R</td></tr>
+                            <tr><td>T_std</td><td>Standard Temperature (520)</td><td>R</td></tr>
+                            <tr><td>Z</td><td>Compressibility Factor</td><td>-</td></tr>
+                            <tr><td>R_universal</td><td>Universal Gas Constant (1545.34)</td><td>ft&middot;lbf/(lbmol&middot;R)</td></tr>
+                            <tr><td>R_mix</td><td>Specific Mixture Gas Constant</td><td>ft&middot;lbf/(lbm&middot;R)</td></tr>
+                            <tr><td>Q_act</td><td>Actual Flowrate</td><td>ACFM (ft³/min)</td></tr>
+                            <tr><td>Q_std</td><td>Standard Flowrate (input)</td><td>MMscfd</td></tr>
+                            <tr><td>H</td><td>Polytropic Head (Regression Result)</td><td>ft</td></tr>
+                            <tr><td>eta_poly</td><td>Polytropic Efficiency (Regression Result)</td><td>(fraction)</td></tr>
+                            <tr><td>m_dot</td><td>Mass Flowrate (rho_s * Q_act)</td><td>lbm/min</td></tr>
+                            <tr><td>n</td><td>Polytropic Exponent</td><td>-</td></tr>
+                            <tr><td>33000</td><td>Power Conversion Constant</td><td>ft&middot;lbf/min/hp</td></tr>
+                            <tr><td>Ratio(n-1)/n</td><td>Polytropic Exponent Ratio (n-1)/n</td><td>-</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Section: Analysis Results (Condensed Table) -->
+        <h2 class="text-2xl font-bold text-gray-800 mb-4 border-b pb-2">Analysis Results</h2>
+        
+        <div id="result-table-container" class="table-wrapper mb-8 hidden">
+             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 p-4 border rounded-lg bg-gray-50">
+                <!-- Group 1: Input Conditions -->
+                <div class="space-y-1">
+                    <h3 class="font-bold text-gray-700 border-b pb-1">Input Conditions</h3>
+                    <div class="flex justify-between text-sm"><span class="result-key">Selected RPM:</span><span id="res_rpm" class="result-value"></span></div>
+                    <div class="flex justify-between text-sm"><span class="result-key">Std. Flow (MMscfd):</span><span id="res_flow_std" class="result-value"></span></div>
+                    <div class="flex justify-between text-sm"><span class="result-key">Actual Flow (ACFM):</span><span id="res_flow_act" class="result-value"></span></div>
+                    <div class="flex justify-between text-sm"><span class="result-key">P Suction (psia):</span><span id="res_ps_s" class="result-value"></span></div>
+                    <div class="flex justify-between text-sm"><span class="result-key">T Suction (F):</span><span id="res_ts_s" class="result-value"></span></div>
+                </div>
+
+                <!-- Group 2: Gas Properties -->
+                <div class="space-y-1">
+                    <h3 class="font-bold text-gray-700 border-b pb-1">Gas Properties</h3>
+                    <div class="flex justify-between text-sm"><span class="result-key">MW Mix:</span><span id="res_mw_mix" class="result-value"></span></div>
+                    <div class="flex justify-between text-sm"><span class="result-key">k (Heat Ratio):</span><span id="res_k_mix" class="result-value"></span></div>
+                    <div class="flex justify-between text-sm"><span class="result-key">Suction Density (rho_s):</span><span id="res_rho_s" class="result-value"></span></div>
+                </div>
+
+                <!-- Group 3: Calculated Performance -->
+                <div class="space-y-1">
+                    <h3 class="font-bold text-gray-700 border-b pb-1">Calculated Performance</h3>
+                    <div class="flex justify-between text-sm"><span class="result-key">Head (ft):</span><span id="res_head" class="result-value"></span></div>
+                    <div class="flex justify-between text-sm"><span class="result-key">Efficiency (%):</span><span id="res_eff" class="result-value"></span></div>
+                    <div class="flex justify-between text-sm"><span class="result-key">Power (hp):</span><span id="res_power" class="result-value"></span></div>
+                </div>
+                
+                <!-- Group 4: Discharge & Status -->
+                <div class="space-y-1">
+                    <h3 class="font-bold text-gray-700 border-b pb-1">Discharge Conditions & Status</h3>
+                    <div class="flex justify-between text-sm"><span class="result-key">P Discharge (psia):</span><span id="res_pd_d" class="result-value"></span></div>
+                    <div class="flex justify-between text-sm"><span class="result-key">T Discharge (F):</span><span id="res_td_d" class="result-value"></span></div>
+                    <div class="pt-2"><span class="result-key">Operating Status:</span><span id="res_status" class="ml-2 px-2 inline-flex text-xs leading-5 font-semibold rounded-full"></span></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Section: Charts -->
+        <h2 class="text-2xl font-bold text-gray-800 mb-4 border-b pb-2">Performance Curves and Operating Point</h2>
+
+        <div id="chart-container" class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8 hidden">
+            <!-- Head vs Flow Chart -->
+            <div class="bg-white p-4 rounded-lg shadow-md border">
+                <h3 class="text-lg font-semibold text-gray-800 mb-2">Head (ft) vs. Volume Flow (ACFM)</h3>
+                <div class="w-full h-80">
+                    <canvas id="headChart"></canvas>
+                </div>
+            </div>
+            
+            <!-- Efficiency vs Flow Chart -->
+            <div class="bg-white p-4 rounded-lg shadow-md border">
+                <h3 class="text-lg font-semibold text-gray-800 mb-2">Efficiency (%) vs. Volume Flow (ACFM)</h3>
+                <div class="w-full h-80">
+                    <canvas id="efficiencyChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // Gas Component and Physical Constants Data
+        // Includes Pseudo-Critical Properties for Z calculation (Standing & Katz correlation)
+        // Cp and Cv are in BTU/lbmol-R
+        const GAS_CONSTANTS = {
+            'Methane': { MW: 16.043, Cp: 8.42, Cv: 6.43, k: 1.31, Pc: 666.4, Tc: 343.3 },
+            'Ethane': { MW: 30.070, Cp: 12.63, Cv: 10.64, k: 1.187, Pc: 706.5, Tc: 549.9 },
+            'Propane': { MW: 44.097, Cp: 17.50, Cv: 15.51, k: 1.128, Pc: 616.3, Tc: 666.0 },
+            'i-Butane': { MW: 58.123, Cp: 23.36, Cv: 21.37, k: 1.093, Pc: 529.1, Tc: 734.7 },
+            'n-Butane': { MW: 58.123, Cp: 23.95, Cv: 21.96, k: 1.089, Pc: 550.7, Tc: 765.7 },
+            'i-Pentane': { MW: 72.150, Cp: 29.80, Cv: 27.81, k: 1.072, Pc: 490.4, Tc: 829.0 },
+            'n-Pentane': { MW: 72.150, Cp: 30.70, Cv: 28.71, k: 1.070, Pc: 488.6, Tc: 845.8 },
+            'Hexane+': { MW: 86.177, Cp: 36.35, Cv: 34.36, k: 1.058, Pc: 436.9, Tc: 934.3 },
+            'CO2': { MW: 44.010, Cp: 10.74, Cv: 8.75, k: 1.228, Pc: 1071.0, Tc: 547.6 },
+            'N2': { MW: 28.013, Cp: 6.94, Cv: 4.95, k: 1.402, Pc: 493.1, Tc: 227.1 },
+            'H2S': { MW: 34.082, Cp: 8.44, Cv: 6.45, k: 1.309, Pc: 1300.0, Tc: 672.4 } 
+        };
+
+        // Universal Physical Constants
+        var R = 1545.34; // Universal Gas Constant (ft·lbf / (lbmol·R))
+        var Ps_std = 14.7; // Standard Pressure (psia)
+        var Ts_std = 520; // Standard Temperature (R, 60 F + 460)
+
+        // Global Chart Variables
+        let headChartInstance = null;
+        let efficiencyChartInstance = null;
+        let polynomialResults = {}; // Stores regression coefficients (a, b, c)
+        
+        // Default number of data points per RPM table
+        const DEFAULT_ROWS = 7; 
+
+        // --- Utility Functions ---
+
+        /** Converts temperature from Fahrenheit (F) to Rankine (R) */
+        function FtoR(F) {
+            return F + 460;
+        }
+
+        /** Converts temperature from Rankine (R) to Fahrenheit (F) */
+        function RtoF(R) {
+            return R - 460;
+        }
+
+        /** Displays an error message */
+        function showError(message) {
+            const errorDiv = document.getElementById('error-message');
+            document.getElementById('error-text').textContent = message;
+            errorDiv.classList.remove('hidden');
+        }
+
+        /** Hides the error message */
+        function hideError() {
+            document.getElementById('error-message').classList.add('hidden');
+        }
+        
+        // --- Editable Table Logic ---
+
+        /** Fills initial empty rows for the editable table */
+        function fillInitialTableRows(tableId, initialData = []) {
+            const tbody = document.querySelector(`#${tableId} tbody`);
+            tbody.innerHTML = '';
+            
+            // Ensure minimum 5 rows, plus a couple extra
+            const numRows = Math.max(DEFAULT_ROWS, initialData.length);
+
+            for (let i = 0; i < numRows; i++) {
+                const row = tbody.insertRow();
+                for (let j = 0; j < 3; j++) {
+                    const cell = row.insertCell();
+                    cell.contentEditable = 'true';
+                    cell.className = 'text-right';
+                    
+                    if (initialData[i] && initialData[i][j] !== undefined) {
+                        cell.textContent = initialData[i][j];
+                    }
+                }
+            }
+        }
+
+        /** Adds a new editable row to the specified table */
+        function addRow(tableId) {
+            const tbody = document.querySelector(`#${tableId} tbody`);
+            const row = tbody.insertRow();
+            for (let j = 0; j < 3; j++) {
+                const cell = row.insertCell();
+                cell.contentEditable = 'true';
+                cell.className = 'text-right';
+                cell.textContent = ''; // Empty initial content
+            }
+        }
+        
+        /** Handles paste event to parse data and populate the table */
+        function handlePaste(event, tableId) {
+            event.preventDefault();
+            const clipboardData = event.clipboardData || window.clipboardData;
+            const pastedText = clipboardData.getData('text/plain');
+
+            const rows = pastedText.trim().split('\n').map(row => 
+                // Split by space, tab, comma
+                row.trim().split(/[\s,\t]+/).filter(col => col !== '')
+            );
+            
+            const tbody = document.querySelector(`#${tableId} tbody`);
+            
+            // Clear existing data and re-fill based on pasted data size
+            tbody.innerHTML = ''; 
+            
+            const numRows = Math.max(DEFAULT_ROWS, rows.length);
+            
+            for (let i = 0; i < numRows; i++) {
+                const row = tbody.insertRow();
+                for (let j = 0; j < 3; j++) {
+                    const cell = row.insertCell();
+                    cell.contentEditable = 'true';
+                    cell.className = 'text-right';
+                    
+                    if (rows[i] && rows[i][j] !== undefined) {
+                        // Limit to 3 columns max
+                        cell.textContent = rows[i][j].trim();
+                    } else if (i < rows.length) {
+                        // Fill empty cells in pasted rows with 0 or empty string
+                        cell.textContent = ''; 
+                    }
+                }
+            }
+            // Place cursor back on the cell that was clicked
+            const range = document.createRange();
+            const selection = window.getSelection();
+            if (tbody.rows.length > 0 && tbody.rows[0].cells.length > 0) {
+                 range.selectNodeContents(tbody.rows[0].cells[0]);
+                 selection.removeAllRanges();
+                 selection.addRange(range);
+            }
+        }
+        
+        /** Parses performance data from the editable table into numeric arrays */
+        function parsePerformanceData(tableId) {
+            const tbody = document.querySelector(`#${tableId} tbody`);
+            const rows = Array.from(tbody.rows);
+            
+            let flows = [];
+            let heads = [];
+            let efficiencies = [];
+            let dataRowsCount = 0;
+
+            for (const row of rows) {
+                const cols = Array.from(row.cells).map(cell => cell.textContent.trim());
+                
+                // Skip completely empty rows
+                if (cols.every(col => col === '')) continue; 
+
+                // Ensure row has at least 3 values (even if they are empty strings)
+                if (cols.length < 3) continue;
+
+                const flow = parseFloat(cols[0]);
+                const head = parseFloat(cols[1]);
+                const eff = parseFloat(cols[2]);
+
+                // Validate data and check for required presence
+                if (isNaN(flow) || isNaN(head) || isNaN(eff) || flow <= 0 || head <= 0 || eff <= 0 || eff > 100) {
+                    showError(`Invalid data in table ${tableId}: Flow, Head, or Efficiency must be positive numeric values (Eff <= 100).`);
+                    return null;
+                }
+
+                flows.push(flow);
+                heads.push(head);
+                efficiencies.push(eff);
+                dataRowsCount++;
+            }
+            
+            if (dataRowsCount < 5) {
+                showError(`Minimum of 5 data rows (Flow, Head, Efficiency) must be provided in table ${tableId} for regression calculation.`);
+                return null;
+            }
+
+            return { flows, heads, efficiencies };
+        }
+        
+        // --- Regression and Calculation Functions ---
+        
+        /** Calculates 2nd-order polynomial regression (y = ax^2 + bx + c) using math.js */
+        function polynomialRegression(xData, yData) {
+            const n = xData.length;
+            
+            // Prepare matrix A (sum of powers of x)
+            const sumX = math.sum(xData);
+            const sumX2 = math.sum(xData.map(x => x * x));
+            const sumX3 = math.sum(xData.map(x => x * x * x));
+            const sumX4 = math.sum(xData.map(x => x * x * x * x));
+
+            const A = [
+                [n, sumX, sumX2],
+                [sumX, sumX2, sumX3],
+                [sumX2, sumX3, sumX4]
+            ];
+
+            // Prepare vector B (sum of x^i * y)
+            const sumY = math.sum(yData);
+            const sumXY = math.sum(xData.map((x, i) => x * yData[i]));
+            const sumX2Y = math.sum(xData.map((x, i) => x * x * yData[i]));
+            
+            const B = [sumY, sumXY, sumX2Y];
+
+            // Solve the linear system A * C = B for coefficients C = [c, b, a]
+            try {
+                const C = math.lusolve(A, B).map(val => val[0]); // [c, b, a]
+                
+                // Format coefficients to 10 decimal places for high precision
+                const a = C[2].toFixed(10);
+                const b = C[1].toFixed(10);
+                const c = C[0].toFixed(10);
+
+                return { a: parseFloat(a), b: parseFloat(b), c: parseFloat(c) };
+
+            } catch (e) {
+                console.error("Error solving matrix for regression:", e);
+                showError("Failed to calculate polynomial regression. Ensure Flow data points are sufficiently distinct.");
+                return null;
+            }
+        }
+
+        /** Calculates the y-value from the 2nd-order polynomial equation (y = ax^2 + bx + c) */
+        function calculatePolynomialValue(x, a, b, c) {
+            return a * x * x + b * x + c;
+        }
+        
+        /** Toggles Z-Factor input based on checkbox state */
+        function toggleZInput() {
+            const isChecked = document.getElementById('predict_z_checkbox').checked;
+            const zInput = document.getElementById('z_factor');
+            zInput.disabled = isChecked;
+            if (isChecked) {
+                zInput.value = 'Predicted...';
+                zInput.classList.add('bg-gray-200');
+            } else {
+                zInput.value = '0.85'; // Reset to default or previous value
+                zInput.classList.remove('bg-gray-200');
+            }
+        }
+
+        // --- Z-Factor Calculation (Dranchuk-Purvis-Robinson, with Math.pow fix) ---
+
+        /** Calculates Z-Factor using Dranchuk-Purvis-Robinson (DPR) correlation 
+         * based on Pseudo-Reduced Pressure (Ppr) and Temperature (Tpr).
+         */
+        function calculateZFactor(Ppr, Tpr) {
+            if (Tpr < 1.0) {
+                 showError("Pseudo-Reduced Temperature (Tpr) is too low for reliable Z-Factor calculation (Tpr < 1.0).");
+                 return 1.0; 
+            }
+            if (Ppr < 0.1) return 1.0; // Assume ideal gas behavior at very low pressures
+
+            // DPR coefficients (from Dranchuk-Purvis-Robinson, 1974)
+            const A1 = 0.3265;
+            const A2 = -1.0700;
+            const A3 = -0.5339;
+            const A4 = 0.01569;
+            const A5 = -0.05165;
+            const A6 = 0.5475;
+            const A7 = -0.7361;
+            const A8 = 0.1844;
+            const A9 = 0.1056;
+            const A10 = -0.06134;
+
+            const t_inv = 1.0 / Tpr;
+            
+            // Initial guess for reduced density (rho_r)
+            let rho_r = 0.27 * Ppr / Tpr;
+            let Z_old = 1.0;
+            let Z_new = 1.0;
+
+            const maxIterations = 50;
+            const tolerance = 1e-6;
+            let iterations = 0;
+
+            do {
+                iterations++;
+                
+                // Calculate Z using the correlation based on rho_r
+                const C1 = (A1 + A2 * t_inv + A3 * Math.pow(t_inv, 2) + A4 * Math.pow(t_inv, 3) + A5 * Math.pow(t_inv, 4));
+                const C2 = (A6 + A7 * t_inv + A8 * Math.pow(t_inv, 2));
+                const C3 = (A9 * Math.pow(t_inv, 2));
+                const C4 = (A10 * Math.pow(t_inv, 3));
+
+                // Using Math.pow() and careful parenthesis to avoid SyntaxError
+                Z_new = 1 + C1 * rho_r + C2 * Math.pow(rho_r, 2) - C3 * Math.pow(rho_r, 5) + C4 * (Math.pow(rho_r, 2)) * (1 + Math.pow(rho_r, 2)) * Math.exp(-Math.pow(rho_r, 2));
+                
+                // Calculate the derivative dZ/d(rho_r)
+                const dZ_drho = C1 + 2 * C2 * rho_r - 5 * C3 * Math.pow(rho_r, 4) + C4 * (2 * rho_r + 4 * Math.pow(rho_r, 3)) * Math.exp(-Math.pow(rho_r, 2)) + C4 * (Math.pow(rho_r, 2) + Math.pow(rho_r, 4)) * (-2 * rho_r) * Math.exp(-Math.pow(rho_r, 2));
+
+                if (Math.abs(Z_new - Z_old) < tolerance) break;
+                
+                // Update rho_r using the simplified Newton step 
+                Z_old = Z_new;
+                // Successive substitution step
+                rho_r = (0.27 * Ppr) / (Z_old * Tpr); 
+
+                if (iterations >= maxIterations) {
+                    console.warn("Z-Factor calculation failed to converge (Max iterations reached).");
+                    break;
+                }
+            } while (Math.abs(Z_new - Z_old) > tolerance);
+
+            // Safety check for calculated Z
+            return Math.max(0.01, Math.min(5.0, Z_new));
+        }
+
+        // --- Data Collection and Validation Function ---
+
+        /** Collects and validates all user input data */
+        function collectAllData() {
+            hideError();
+            const data = {};
+
+            // 1. Gas Composition
+            data.gasComposition = {};
+            let molSum = 0;
+            for (const component in GAS_CONSTANTS) {
+                const inputId = `mol_${component.replace('+', 'plus')}`;
+                const value = parseFloat(document.getElementById(inputId).value);
+                if (isNaN(value) || value < 0) {
+                    showError(`Gas composition input for ${component} is invalid.`);
+                    return null;
+                }
+                data.gasComposition[component] = value / 100; // Convert to mole fraction
+                molSum += value;
+            }
+
+            if (Math.abs(molSum - 100) > 0.01) { // Tolerance 0.01%
+                showError(`Total mole fraction must be 100%. Currently: ${molSum.toFixed(2)}%.`);
+                return null;
+            }
+            data.molSum = molSum;
+
+            // 2. Suction Conditions and Z
+            data.tsSuctionF = parseFloat(document.getElementById('ts_suction').value);
+            data.psSuctionPsia = parseFloat(document.getElementById('ps_suction').value);
+            data.flowMMscfd = parseFloat(document.getElementById('flow_mmscfd').value);
+            data.rpmCount = parseInt(document.getElementById('rpm_count').value);
+            data.selectedRpm = parseFloat(document.getElementById('selected_rpm').value);
+
+            if (isNaN(data.tsSuctionF) || isNaN(data.psSuctionPsia) || data.psSuctionPsia <= 0 ||
+                isNaN(data.flowMMscfd) || data.flowMMscfd <= 0 ||
+                isNaN(data.rpmCount) || data.rpmCount < 4 || data.rpmCount > 10 ||
+                isNaN(data.selectedRpm) || data.selectedRpm <= 0) {
+                showError("Ensure all Operating Conditions inputs are filled correctly (positive values).");
+                return null;
+            }
+            
+            // Z Factor Handling
+            const predictZ = document.getElementById('predict_z_checkbox').checked;
+            data.zFactorInput = document.getElementById('z_factor').value;
+            
+            if (predictZ) {
+                const { Ppc, Tpc } = calculateGasProperties(data.gasComposition);
+                
+                // Calculate Pseudo-Reduced Pressure and Temperature
+                const Tpr = FtoR(data.tsSuctionF) / Tpc;
+                const Ppr = data.psSuctionPsia / Ppc;
+
+                if (Tpc <= 0 || Ppc <= 0) {
+                     showError("Error calculating pseudo-critical properties for Z-Factor prediction. Check gas composition data.");
+                     return null;
+                }
+
+                data.zFactor = calculateZFactor(Ppr, Tpr);
+                // Update Z input field with predicted value for visibility
+                document.getElementById('z_factor').value = data.zFactor.toFixed(4);
+            } else {
+                data.zFactor = parseFloat(data.zFactorInput);
+                if (isNaN(data.zFactor) || data.zFactor <= 0) {
+                    showError("Compressibility Factor (Z) must be a positive value or enable prediction.");
+                    return null;
+                }
+            }
+
+
+            // 3. Data Per RPM (Flow, Head, Efficiency, Surge, Stonewall)
+            data.rpmData = {};
+            for (let i = 1; i <= data.rpmCount; i++) {
+                const rpmValue = parseFloat(document.getElementById(`rpm_value_${i}`).value);
+                if (isNaN(rpmValue) || rpmValue <= 0) {
+                    showError(`RPM value for input set ${i} is invalid.`);
+                    return null;
+                }
+                
+                const performanceData = parsePerformanceData(`rpm_data_table_${i}`);
+
+                if (!performanceData) {
+                    // Error message already displayed by parsePerformanceData
+                    return null;
+                }
+                
+                const { flows, heads, efficiencies } = performanceData;
+                
+                const surgeFlow = parseFloat(document.getElementById(`surge_flow_${i}`).value);
+                const surgeHead = parseFloat(document.getElementById(`surge_head_${i}`).value);
+                const stonewallFlow = parseFloat(document.getElementById(`stonewall_flow_${i}`).value);
+                const stonewallHead = parseFloat(document.getElementById(`stonewall_head_${i}`).value);
+
+                if (isNaN(surgeFlow) || isNaN(surgeHead) || isNaN(stonewallFlow) || isNaN(stonewallHead)) {
+                    showError(`RPM ${rpmValue}: Surge or Stonewall boundary data is invalid.`);
+                    return null;
+                }
+                
+                if (surgeFlow >= stonewallFlow) {
+                    showError(`RPM ${rpmValue}: Surge Flow (${surgeFlow} ACFM) must be less than Stonewall Flow (${stonewallFlow} ACFM).`);
+                    return null;
+                }
+
+                data.rpmData[rpmValue] = {
+                    rpm: rpmValue,
+                    flow: flows,
+                    head: heads,
+                    efficiency: efficiencies,
+                    surge: { flow: surgeFlow, head: surgeHead },
+                    stonewall: { flow: stonewallFlow, head: stonewallHead }
+                };
+            }
+
+            return data;
+        }
+
+        // --- Calculation Functions ---
+        
+        /** Calculates mixture gas properties (MW, k, Ppc, Tpc) */
+        function calculateGasProperties(gasComposition) {
+            let MW_mix = 0;
+            let sum_Cp_mix = 0;
+            let sum_Cv_mix = 0;
+            let sum_y_Tc = 0;
+            let sum_y_Pc = 0;
+
+            for (const component in gasComposition) {
+                const y_i = gasComposition[component];
+                const props = GAS_CONSTANTS[component];
+                
+                // Mixture Molecular Weight
+                MW_mix += y_i * props.MW;
+
+                // Mixture Specific Heat (Ideal Gas Assumption)
+                sum_Cp_mix += y_i * props.Cp;
+                sum_Cv_mix += y_i * props.Cv;
+
+                // Pseudo-Critical Properties (for Z prediction)
+                sum_y_Tc += y_i * props.Tc;
+                sum_y_Pc += y_i * props.Pc;
+            }
+
+            // Pseudo-Critical Correction (Wichert-Aziz Correction for CO2 and H2S)
+            const y_CO2 = gasComposition['CO2'] || 0;
+            const y_H2S = gasComposition['H2S'] || 0;
+            const A = y_H2S + y_CO2;
+
+            const Tpc = sum_y_Tc - A * (1 - A) * 120; // Pseudo-critical Temperature (R)
+            const Ppc = sum_y_Pc * (Tpc / sum_y_Tc);   // Pseudo-critical Pressure (psia)
+
+            // Mixture Specific Heat Ratio (k = Cp_mix / Cv_mix)
+            const k_mix = sum_Cp_mix / sum_Cv_mix;
+
+            return { MW_mix, k_mix, Cp_mix: sum_Cp_mix, Cv_mix: sum_Cv_mix, Ppc, Tpc };
+        }
+
+        /** Main function to calculate compressor performance */
+        function calculateCompressorPerformance() {
+            const data = collectAllData();
+            if (!data) return;
+
+            // Suction Variables
+            const Ts_R = FtoR(data.tsSuctionF); // Suction Temperature in Rankine
+            const Ps_psia = data.psSuctionPsia; // Suction Pressure in psia
+            const flow_MMscfd = data.flowMMscfd; // Standard Flowrate
+            const Z = data.zFactor; // Compressibility Factor (user input or predicted)
+            const selectedRpm = data.selectedRpm;
+
+            // 1. Calculate Gas Properties
+            const { MW_mix, k_mix } = calculateGasProperties(data.gasComposition);
+            const R_mix = R / MW_mix; // Specific Gas Constant (ft·lbf / (lbm·R))
+
+            // 2. Calculate Suction Density (rho_s)
+            // rho_s = (Ps * MW_mix) / (Z * R_universal * Ts_R)  -- Unit: lbm/ft³
+            const rho_s = (Ps_psia * 144 * MW_mix) / (Z * R * Ts_R); // rho_s = Ps_psfa / (Z * R_mix * Ts_R) is equivalent
+            
+            // 3. Calculate Actual Flowrate (Q_act)
+            // Q_std_scf_min = (MMscfd * 10^6) / 1440 (scf/min)
+            // Q_act = Q_std_scf_min * (Ps_std/Ps) * (Ts_R/Ts_std) * Z
+            const Q_std_scf_min = (flow_MMscfd * 1000000) / 1440; // scf/min
+            const Q_act = Q_std_scf_min * (Ps_std / Ps_psia) * (Ts_R / Ts_std) * Z; // ACFM (ft³/min)
+
+            // 4. Polynomial Regression for all RPMs
+            polynomialResults = {};
+            const rpmKeys = Object.keys(data.rpmData).map(Number).sort((a, b) => a - b);
+            let targetHead = null;
+            let targetEfficiency = null;
+
+            rpmKeys.forEach(rpm => {
+                const rpmData = data.rpmData[rpm];
+                
+                // Head Regression: H = a*Q_act^2 + b*Q_act + c
+                const headCoeff = polynomialRegression(rpmData.flow, rpmData.head);
+                if (!headCoeff) return;
+
+                // Efficiency Regression: Eff = a*Q_act^2 + b*Q_act + c
+                const effCoeff = polynomialRegression(rpmData.flow, rpmData.efficiency);
+                if (!effCoeff) return;
+
+                polynomialResults[rpm] = {
+                    rpm: rpm,
+                    flow: rpmData.flow, // Store flow data for chart range
+                    head: headCoeff,
+                    efficiency: effCoeff,
+                    surge: rpmData.surge,
+                    stonewall: rpmData.stonewall
+                };
+
+                // Calculate actual operating point based on selected RPM
+                if (rpm === selectedRpm) {
+                    targetHead = calculatePolynomialValue(Q_act, headCoeff.a, headCoeff.b, headCoeff.c);
+                    targetEfficiency = calculatePolynomialValue(Q_act, effCoeff.a, effCoeff.b, effCoeff.c) / 100; // Convert to fraction
+                }
+            });
+
+            if (targetHead === null || targetEfficiency === null || targetEfficiency <= 0) {
+                showError("Failed to calculate positive Head or Efficiency for the selected RPM. Check input Flow/Head/Efficiency data.");
+                return;
+            }
+            
+            // 5. Calculate Power, Td, Pd (Polytropic Assumption)
+            const H_poly = targetHead; // Head (ft)
+            const eta_poly = targetEfficiency; // Efficiency (fraction)
+
+            // Polytropic ratio: (n-1)/n = (k-1) / (k * eta_poly)
+            const ratio_nm1_n = (k_mix - 1) / (k_mix * eta_poly);
+            if (ratio_nm1_n <= 0) {
+                 showError("Unrealistic efficiency or gas k value for polytropic calculation (n-1)/n <= 0).");
+                 return;
+            }
+            const ratio_n_nm1 = 1 / ratio_nm1_n; // n/(n-1)
+
+            // Discharge Pressure (Pd, psia)
+            // Pd = Ps * [1 + H_poly * (n-1)/n / (Z * R_mix * Ts_R)] ^ (n/(n-1))
+            const Pd_psia = Ps_psia * Math.pow(
+                1 + (H_poly * ratio_nm1_n) / ((Z * R / MW_mix) * Ts_R),
+                ratio_n_nm1
+            );
+            
+            // Discharge Temperature (Td, F)
+            // Td = Ts_R * (Pd/Ps) ^ ((n-1)/n) - 460
+            const Td_R = Ts_R * Math.pow(Pd_psia / Ps_psia, ratio_nm1_n);
+            const Td_F = RtoF(Td_R);
+
+            // Power (hp)
+            // Mass flow rate: m_dot (lbm/min) = rho_s * Q_act (lbm/ft³ * ft³/min)
+            // Power = (m_dot * H) / (33000 * eta_poly) 
+            const m_dot_lbm_min = rho_s * Q_act; // Mass Flowrate (lbm/min)
+            
+            // Power calculation without the extra '60' factor, consistent with m_dot in lbm/min
+            const Power_hp = (m_dot_lbm_min * H_poly) / (33000 * eta_poly); 
+
+            // 6. Determine Operating Status
+            const rpmSurgeFlow = data.rpmData[selectedRpm].surge.flow;
+            const rpmStonewallFlow = data.rpmData[selectedRpm].stonewall.flow;
+            let status;
+            let statusClass;
+
+            if (Q_act < rpmSurgeFlow) {
+                status = "Surge";
+                statusClass = "bg-red-500 text-white";
+            } else if (Q_act > rpmStonewallFlow) {
+                status = "Stonewall";
+                statusClass = "bg-yellow-500 text-gray-900";
+            } else {
+                status = "Ok";
+                statusClass = "bg-green-500 text-white";
+            }
+
+            // 7. Display Results
+            displayResults(data, Q_act, H_poly, Td_F, Pd_psia, Power_hp, targetEfficiency, status, statusClass, MW_mix, k_mix, rho_s);
+
+            // 8. Draw Charts
+            drawCharts(Q_act, H_poly, targetEfficiency * 100);
+        }
+
+        // --- Output and Visualization Functions ---
+
+        /** Displays results in a condensed table format */
+        function displayResults(data, Q_act, H_poly, Td_F, Pd_psia, Power_hp, eta_poly, status, statusClass, MW_mix, k_mix, rho_s) {
+            document.getElementById('result-table-container').classList.remove('hidden');
+            document.getElementById('chart-container').classList.remove('hidden');
+
+            document.getElementById('res_rpm').textContent = data.selectedRpm.toFixed(0) + ' RPM';
+            document.getElementById('res_flow_std').textContent = data.flowMMscfd.toFixed(2) + ' MMscfd';
+            document.getElementById('res_flow_act').textContent = Q_act.toFixed(2) + ' ACFM';
+            document.getElementById('res_ps_s').textContent = data.psSuctionPsia.toFixed(2) + ' psia';
+            document.getElementById('res_ts_s').textContent = data.tsSuctionF.toFixed(2) + ' F';
+
+            document.getElementById('res_mw_mix').textContent = MW_mix.toFixed(4) + ' lbm/lbmol';
+            document.getElementById('res_k_mix').textContent = k_mix.toFixed(4);
+            document.getElementById('res_rho_s').textContent = rho_s.toFixed(4) + ' lbm/ft³';
+
+            document.getElementById('res_head').textContent = H_poly.toFixed(2) + ' ft';
+            document.getElementById('res_eff').textContent = (eta_poly * 100).toFixed(2) + ' %';
+            document.getElementById('res_power').textContent = Power_hp.toFixed(2) + ' hp';
+            
+            document.getElementById('res_pd_d').textContent = Pd_psia.toFixed(2) + ' psia';
+            document.getElementById('res_td_d').textContent = Td_F.toFixed(2) + ' F';
+            
+            const statusElement = document.getElementById('res_status');
+            statusElement.className = `ml-2 px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${statusClass}`;
+            statusElement.textContent = status;
+        }
+
+        /** Draws the performance charts (Head vs. Flow and Efficiency vs. Flow) */
+        function drawCharts(actualFlow, actualHead, actualEfficiency) {
+            const rpmKeys = Object.keys(polynomialResults).map(Number).sort((a, b) => a - b);
+            const datasetsHead = [];
+            const datasetsEfficiency = [];
+            const allFlows = [];
+            
+            const surgePoints = [];
+            const stonewallPoints = [];
+
+            // 1. Collect all Flow data and boundary points
+            rpmKeys.forEach(rpm => {
+                const result = polynomialResults[rpm];
+                
+                if (result && result.flow) {
+                    allFlows.push(...result.flow);
+                }
+                
+                // Collect Surge and Stonewall points
+                surgePoints.push(result.surge);
+                stonewallPoints.push(result.stonewall);
+            });
+            allFlows.push(actualFlow);
+
+            if (allFlows.length === 0) {
+                showError("No valid Flow data found to generate charts.");
+                return;
+            }
+            
+            // Sort Surge and Stonewall points by Flow (to create continuous lines)
+            surgePoints.sort((a, b) => a.flow - b.flow);
+            stonewallPoints.sort((a, b) => a.flow - b.flow);
+            
+            // Convert to Chart.js format (x: flow, y: head)
+            const surgeData = surgePoints.map(p => ({ x: p.flow, y: p.head }));
+            const stonewallData = stonewallPoints.map(p => ({ x: p.flow, y: p.head }));
+
+
+            // Determine Flow range (x-axis)
+            const minFlow = Math.min(...allFlows) * 0.9;
+            const maxFlow = Math.max(...allFlows) * 1.1;
+
+            const fullFlowPoints = [];
+            for (let f = minFlow; f <= maxFlow; f += (maxFlow - minFlow) / 100) {
+                fullFlowPoints.push(f);
+            }
+
+            // Random colors for each RPM
+            const colors = [
+                'rgb(59, 130, 246)', 'rgb(234, 88, 12)', 'rgb(107, 114, 128)', 'rgb(202, 138, 4)', 
+                'rgb(16, 185, 129)', 'rgb(249, 115, 22)', 'rgb(124, 58, 237)', 'rgb(236, 72, 153)', 
+                'rgb(101, 163, 13)', 'rgb(6, 182, 212)'
+            ];
+
+            // 2. Create Datasets for RPM Curves
+            rpmKeys.forEach((rpm, index) => {
+                const result = polynomialResults[rpm];
+                const color = colors[index % colors.length];
+                
+                // Determine flow range for this specific RPM curve (Surge to Stonewall)
+                const flowStart = result.surge.flow;
+                const flowEnd = result.stonewall.flow;
+                
+                // --- Head Dataset (RPM Curve) ---
+                // Filter flow points to be within the Surge-Stonewall range for Head curve
+                const headData = fullFlowPoints
+                    .filter(flow => flow >= flowStart && flow <= flowEnd) 
+                    .map(flow => ({
+                        x: flow,
+                        y: calculatePolynomialValue(flow, result.head.a, result.head.b, result.head.c)
+                    }));
+                
+                datasetsHead.push({
+                    label: `${rpm} RPM: H = ${result.head.a.toExponential(4)}x² + ${result.head.b.toFixed(4)}x + ${result.head.c.toFixed(2)}`,
+                    data: headData.sort((a, b) => a.x - b.x),
+                    borderColor: color,
+                    borderWidth: 2,
+                    fill: false,
+                    tension: 0.4,
+                    pointRadius: 0
+                });
+
+                // --- Efficiency Dataset (RPM Curve) - Still spans full range for better context ---
+                // Efficiency curve does not have mandatory flow range limit unless specified
+                const efficiencyData = fullFlowPoints
+                    .filter(flow => flow >= minFlow && flow <= maxFlow) 
+                    .map(flow => ({
+                        x: flow,
+                        y: calculatePolynomialValue(flow, result.efficiency.a, result.efficiency.b, result.efficiency.c)
+                    }));
+
+                datasetsEfficiency.push({
+                    label: `${rpm} RPM: Eff = ${result.efficiency.a.toExponential(4)}x² + ${result.efficiency.b.toFixed(4)}x + ${result.efficiency.c.toFixed(2)}`,
+                    data: efficiencyData.sort((a, b) => a.x - b.x),
+                    borderColor: color,
+                    borderWidth: 2,
+                    fill: false,
+                    tension: 0.4,
+                    pointRadius: 0
+                });
+            });
+            
+            // 3. Add Surge and Stonewall Lines to Head Chart
+            
+            // Surge Line
+            datasetsHead.push({
+                label: 'Surge Line',
+                data: surgeData,
+                borderColor: 'rgb(34, 197, 94)', // Green
+                borderWidth: 2,
+                borderDash: [10, 5], // Dashed line
+                fill: false,
+                tension: 0.4,
+                pointRadius: 0
+            });
+            
+            // Stonewall Line
+            datasetsHead.push({
+                label: 'Stonewall Line',
+                data: stonewallData,
+                borderColor: 'rgb(239, 68, 68)', // Red
+                borderWidth: 2,
+                borderDash: [10, 5], // Dashed line
+                fill: false,
+                tension: 0.4,
+                pointRadius: 0
+            });
+            
+
+            // 4. Add Actual Operating Point (Head Chart)
+            datasetsHead.push({
+                label: 'Operating Point',
+                data: [{ x: actualFlow, y: actualHead }],
+                backgroundColor: 'darkred',
+                borderColor: 'darkred',
+                pointRadius: 8,
+                pointStyle: 'circle',
+                type: 'scatter',
+            });
+            
+            // 4. Add Actual Operating Point (Efficiency Chart)
+            datasetsEfficiency.push({
+                label: 'Operating Point',
+                data: [{ x: actualFlow, y: actualEfficiency }],
+                backgroundColor: 'darkred',
+                borderColor: 'darkred',
+                pointRadius: 8,
+                pointStyle: 'circle',
+                type: 'scatter',
+            });
+
+            // Destroy old chart instances if they exist
+            if (headChartInstance) headChartInstance.destroy();
+            if (efficiencyChartInstance) efficiencyChartInstance.destroy();
+
+            const headCtx = document.getElementById('headChart').getContext('2d');
+            headChartInstance = new Chart(headCtx, {
+                type: 'line',
+                data: { datasets: datasetsHead },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'right' },
+                        title: { display: false }
+                    },
+                    scales: {
+                        x: {
+                            type: 'linear',
+                            title: { display: true, text: 'Volume Flow (ACFM)' }
+                        },
+                        y: {
+                            title: { display: true, text: 'Head (ft)' },
+                            suggestedMin: 0
+                        }
+                    }
+                }
+            });
+
+            const effCtx = document.getElementById('efficiencyChart').getContext('2d');
+            efficiencyChartInstance = new Chart(effCtx, {
+                type: 'line',
+                data: { datasets: datasetsEfficiency },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'right' },
+                        title: { display: false }
+                    },
+                    scales: {
+                        x: {
+                            type: 'linear',
+                            title: { display: true, text: 'Volume Flow (ACFM)' }
+                        },
+                        y: {
+                            title: { display: true, text: 'Efficiency (%)' },
+                            suggestedMin: 0,
+                            suggestedMax: 100
+                        }
+                    }
+                }
+            });
+        }
+
+        // --- DOM Manipulation Functions ---
+
+        /** Generates gas composition inputs */
+        function generateGasCompositionInputs() {
+            const container = document.getElementById('gas-composition-inputs');
+            container.innerHTML = '';
+            
+            for (const component in GAS_CONSTANTS) {
+                const cleanId = `mol_${component.replace('+', 'plus')}`;
+                const labelText = component.replace('plus', '+');
+                const div = document.createElement('div');
+                div.className = 'flex items-center space-x-2';
+                div.innerHTML = `
+                    <label for="${cleanId}" class="block text-sm font-medium text-gray-700 w-24">${labelText}</label>
+                    <input type="number" id="${cleanId}" value="0.00" step="0.01" oninput="updateMolFractionSum()" 
+                           class="w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-right" required>
+                    <span class="text-sm text-gray-500">%</span>
+                `;
+                container.appendChild(div);
+            }
+        }
+        
+        /** Updates the total mole fraction sum */
+        function updateMolFractionSum() {
+            let sum = 0;
+            for (const component in GAS_CONSTANTS) {
+                const inputId = `mol_${component.replace('+', 'plus')}`;
+                const value = parseFloat(document.getElementById(inputId).value) || 0;
+                sum += value;
+            }
+            
+            const molSumElement = document.getElementById('mol-sum');
+            molSumElement.textContent = `${sum.toFixed(2)} %`;
+            
+            if (Math.abs(sum - 100) > 0.01) {
+                molSumElement.classList.remove('text-green-600');
+                molSumElement.classList.add('text-red-500');
+            } else {
+                molSumElement.classList.remove('text-red-500');
+                molSumElement.classList.add('text-green-600');
+            }
+        }
+
+        /** Generates RPM data input sections */
+        function generateRpmInputs() {
+            const count = parseInt(document.getElementById('rpm_count').value) || 0;
+            const container = document.getElementById('rpm-data-container');
+            container.innerHTML = '';
+            
+            // Default data for the initial rows
+            const defaultPerformanceData = [
+                // Flow (ACFM), Head (ft), Efficiency (%)
+                ['5000', '50000', '75.0'],
+                ['6000', '52000', '78.0'],
+                ['7000', '53000', '79.5'],
+                ['8000', '51000', '77.0'],
+                ['9000', '48000', '72.0'],
+                ['10000', '44000', '65.0']
+            ];
+
+
+            for (let i = 1; i <= count; i++) {
+                const tableId = `rpm_data_table_${i}`;
+                const rpmSection = document.createElement('div');
+                rpmSection.id = `rpm-data-${i}`;
+                rpmSection.className = 'border border-blue-300 p-4 rounded-lg bg-white shadow-md';
+                
+                // RPM Header
+                rpmSection.innerHTML = `
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between mb-4 pb-2 border-b">
+                        <label for="rpm_value_${i}" class="text-lg font-bold text-blue-700 mr-4 whitespace-nowrap">RPM Input ${i}:</label>
+                        <input type="number" id="rpm_value_${i}" value="${7000 + i * 500}" min="1000" oninput="updateRpmSelection()" 
+                               class="w-full sm:w-auto mt-1 sm:mt-0 text-right border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500" required>
+                    </div>
+                    
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        <!-- Column 1: Performance Data Input (Editable Table) -->
+                        <div class="lg:col-span-1 table-wrapper">
+                            <h4 class="font-semibold mb-2 text-gray-700">Performance Data (Min. 5 rows):</h4>
+                            <p class="text-xs text-gray-600 mb-2">
+                                <strong>Tip</strong>: You can paste data from Excel (Flow, Head, Efficiency) into the table below.
+                            </p>
+                            <table id="${tableId}" class="editable-table min-w-full">
+                                <thead>
+                                    <tr>
+                                        <th class="w-1/3 text-sm">Volume Flow (ACFM)</th>
+                                        <th class="w-1/3 text-sm">Head (ft)</th>
+                                        <th class="w-1/3 text-sm">Efficiency (%)</th>
+                                    </tr>
+                                </thead>
+                                <tbody onpaste="handlePaste(event, '${tableId}')">
+                                    <!-- Rows populated by fillInitialTableRows -->
+                                </tbody>
+                            </table>
+                            <button onclick="addRow('${tableId}')" class="mt-2 w-full bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold py-1 px-4 rounded text-sm transition duration-150 ease-in-out">
+                                Add Row
+                            </button>
+                        </div>
+                        
+                        <!-- Column 2: Operating Boundary Conditions -->
+                        <div class="lg:col-span-1 border p-3 rounded-lg bg-gray-100">
+                            <h4 class="font-semibold mb-3 text-gray-700">Operating Boundary Conditions:</h4>
+                            <div class="grid grid-cols-2 gap-3">
+                                <!-- Surge -->
+                                <div class="border p-2 rounded-md bg-red-50">
+                                    <label class="block text-xs font-bold text-red-700 mb-2">Surge Condition</label>
+                                    <label for="surge_flow_${i}" class="block text-xs font-medium text-gray-700">Flow (ACFM):</label>
+                                    <input type="number" id="surge_flow_${i}" value="4500" step="1" class="mt-1 w-full text-right border-gray-300 rounded-md shadow-sm" required>
+                                    <label for="surge_head_${i}" class="block text-xs font-medium text-gray-700 mt-2">Head (ft):</label>
+                                    <input type="number" id="surge_head_${i}" value="42000" step="100" class="mt-1 w-full text-right border-gray-300 rounded-md shadow-sm" required>
+                                </div>
+
+                                <!-- Stonewall -->
+                                <div class="border p-2 rounded-md bg-yellow-50">
+                                    <label class="block text-xs font-bold text-yellow-700 mb-2">Stonewall Condition</label>
+                                    <label for="stonewall_flow_${i}" class="block text-xs font-medium text-gray-700">Flow (ACFM):</label>
+                                    <input type="number" id="stonewall_flow_${i}" value="10500" step="1" class="mt-1 w-full text-right border-gray-300 rounded-md shadow-sm" required>
+                                    <label for="stonewall_head_${i}" class="block text-xs font-medium text-gray-700 mt-2">Head (ft):</label>
+                                    <input type="number" id="stonewall_head_${i}" value="65000" step="100" class="mt-1 w-full text-right border-gray-300 rounded-md shadow-sm" required>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                container.appendChild(rpmSection);
+                
+                // Populate the table with default data or empty cells
+                fillInitialTableRows(`${tableId}`, defaultPerformanceData);
+            }
+
+            updateRpmSelection();
+        }
+
+        /** Updates the RPM selection dropdown options */
+        function updateRpmSelection() {
+            const select = document.getElementById('selected_rpm');
+            select.innerHTML = '';
+            
+            const count = parseInt(document.getElementById('rpm_count').value) || 0;
+            
+            for (let i = 1; i <= count; i++) {
+                const rpmInput = document.getElementById(`rpm_value_${i}`);
+                const rpmValue = parseFloat(rpmInput?.value);
+
+                if (rpmInput && !isNaN(rpmValue) && rpmValue > 0) {
+                    const option = document.createElement('option');
+                    option.value = rpmValue;
+                    option.textContent = `${rpmValue} RPM`;
+                    select.appendChild(option);
+                }
+            }
+        }
+        
+        /** Toggles the display of the formulas section */
+        function toggleFormulas() {
+            const formulas = document.getElementById('calculation-formulas');
+            const icon = document.getElementById('formula-toggle-icon');
+            if (formulas.classList.contains('hidden')) {
+                formulas.classList.remove('hidden');
+                icon.textContent = '-';
+            } else {
+                formulas.classList.add('hidden');
+                icon.textContent = '+';
+            }
+        }
+
+        // --- Initialization ---
+        window.onload = function() {
+            generateGasCompositionInputs();
+            generateRpmInputs();
+            updateMolFractionSum(); 
+            toggleZInput(); // Initialize Z input state
+            
+            // Set event listener for RPM count to auto-update inputs
+            document.getElementById('rpm_count').addEventListener('input', generateRpmInputs);
+
+            // Event listener for gas composition calculation
+            document.getElementById('gas-composition-inputs').addEventListener('input', updateMolFractionSum);
+        };
+    </script>
+</body>
+</html>
